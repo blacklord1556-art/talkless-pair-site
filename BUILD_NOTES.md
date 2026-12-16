@@ -56,6 +56,23 @@ session round-trip decodes exactly like Prem-xmd expects.
 Not tested (deliberately): a real WhatsApp pairing — there is no test number.
 The first real pairing should be done by the user with his own number after deploy.
 
+## Fix 2026-12-16 13:35 EAT — pairing failed on Render
+- User's Render site showed "Could not reach WhatsApp to create a pairing
+  code" for +254184768478. Root cause found in code: `requestPairingCode`
+  was called immediately after `makeWASocket`, racing the socket — in
+  Baileys 7 it sends a query over the live socket, so it fails with
+  "Connection Closed" if the socket isn't ready yet. Fix: wait for the
+  `qr` event in `connection.update` (the signal an unregistered device is
+  ready), then request the code; fail fast (30s timeout) with the real
+  WhatsApp error instead of the generic message, and log the full
+  disconnect error server-side (`describeWaError`).
+- Also widened the country select (132px -> 172px) — it was truncating
+  "Kenya +254" to "Kenya +2" on mobile.
+- Note: pairing cannot be tested from this VM — its egress proxy breaks
+  the Baileys WebSocket TLS handshake (EPROTO, wrong version number),
+  so local tests always fail with 408. Render has direct internet, so
+  the real test is on Render after redeploy.
+
 ## What is still needed to go live
 
 1. **Deploy host + public URL** — any Node host or Docker (`docker build -t talkless-pair-site .`, see README). Needs a public HTTPS URL.
