@@ -5,7 +5,11 @@ Built 2026-12-16 for blacklorddev. Project: `~/workspace/talkless-pair-site/`
 ## What was built
 
 Real Baileys pairing site (Node.js + Express + `@whiskeysockets/baileys`), **not**
-a fake code generator:
+a fake code generator. Baileys is `^7.2.0` (installed 7.2.3), matching
+Prem-xmd (`@whiskeysockets/baileys ^7.2.0`, `talkless-xmd@4.0.0`) — updated
+2026-12-16 at the user's word, after the first build used 6.7.x. Re-tested
+after the upgrade: server starts, `/health` 200, bad phones rejected,
+session round-trip decodes exactly like Prem-xmd expects.
 
 - `server.js` — Express server
   - `GET /health`
