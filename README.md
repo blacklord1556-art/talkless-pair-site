@@ -5,6 +5,10 @@ It does real WhatsApp pairing with Baileys — it does **not** invent a fake
 `TALKLESS~` code. A fake code has no WhatsApp credentials behind it and the
 bot will fail to connect.
 
+It uses the same Baileys as Prem-xmd itself: `@whiskeysockets/baileys`
+`^7.2.0` (Prem-xmd `package.json`, `talkless-xmd@4.0.0`), so the session
+credentials it creates are in the format Prem-xmd expects.
+
 ## How it works
 
 1. User enters their WhatsApp number → `POST /api/pair {phone}`
