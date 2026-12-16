@@ -163,8 +163,29 @@ async function finishPairing(p) {
   }
 }
 
+function describeWaError(e) {
+  // Surface the real WhatsApp / Baileys reason instead of a generic message,
+  // so the frontend (and Render logs) show what actually went wrong.
+  const msg = String(e?.message || e || 'unknown error');
+  const status = e?.output?.statusCode || e?.statusCode || null;
+  const data = e?.data ? JSON.stringify(e.data).slice(0, 300) : '';
+  if (/rate/i.test(msg) || /overlimit/i.test(msg) || status === 429) {
+    return 'WhatsApp rate-limited this number — too many pairing attempts. Wait a few minutes and try again.';
+  }
+  if (/bad-request|bad request|not.?found|404/i.test(msg) || status === 404) {
+    return 'WhatsApp refused this number — check it is a real WhatsApp number, in full international format (e.g. 254712345678).';
+  }
+  if (/connection closed|econn|eproto|timeout|timed out|408/i.test(msg) || status === 408) {
+    return `WhatsApp closed the connection while creating the code (${status || msg}). Check the Render logs for the full error, then try again.`;
+  }
+  return `WhatsApp error: ${msg}${status ? ` (code ${status})` : ''}${data ? ` ${data}` : ''}`;
+}
+
 async function createPairSocket(p) {
   const { state, saveCreds } = await useMultiFileAuthState(p.authDir);
+  if (state.creds.registered) {
+    throw new Error('auth state already registered — cannot pair from it');
+  }
   let version = undefined;
   try {
     const v = await fetchLatestBaileysVersion();
@@ -183,50 +204,70 @@ async function createPairSocket(p) {
 
   sock.ev.on('creds.update', saveCreds);
 
-  sock.ev.on('connection.update', async (update) => {
-    const { connection, lastDisconnect } = update;
-    if (connection === 'open') {
-      // Small delay so creds.json is flushed to disk before we read it.
-      setTimeout(() => finishPairing(p), 600);
-    } else if (connection === 'close') {
-      if (p.done || p.status === 'ready') return;
-      const code = lastDisconnect?.error?.output?.statusCode;
-      if (code === DisconnectReason.loggedOut || code === 401 || code === 403) {
-        p.status = 'failed';
-        p.error = 'WhatsApp logged this pairing out. Please start again.';
-        cleanupPairing(p);
-        return;
+  // Baileys 7: requestPairingCode sends a query over the live socket, so it
+  // must only be called once the socket is ready (the `qr` event fires for
+  // an unregistered device). Calling it immediately after makeWASocket races
+  // the connection and fails with "Connection Closed" — the exact error seen
+  // on Render. Wait for `qr`, then request the code.
+  const codePromise = new Promise((resolve, reject) => {
+    let requested = false;
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('WhatsApp did not respond in time (no QR / socket ready in 30s). Try again.'));
       }
-      // Transient drop before linking: try once to reconnect with the same
-      // auth state and re-issue a fresh code (frontend polls for the new code).
-      if (p.reconnects < 1 && Date.now() < p.codeExpiresAt) {
-        p.reconnects += 1;
-        console.log(`[pair ${p.id}] socket closed, reconnecting (attempt ${p.reconnects})`);
+    }, 30000);
+    timer.unref?.();
+
+    sock.ev.on('connection.update', async (update) => {
+      const { connection, qr, lastDisconnect } = update;
+      if (qr && !requested && !settled) {
+        requested = true;
         try {
-          await createPairSocket(p);
+          const raw = await sock.requestPairingCode(p.phone);
+          const code = String(raw || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+          if (code.length !== 8) throw new Error(`unexpected pairing code from WhatsApp: ${raw}`);
+          p.code = code;
+          p.codeExpiresAt = Date.now() + PAIR_TTL_MS;
+          settled = true;
+          clearTimeout(timer);
+          resolve(code);
         } catch (e) {
+          console.error(`[pair ${p.id}] requestPairingCode failed:`, e?.message, 'status:', e?.output?.statusCode, 'data:', e?.data);
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            reject(e);
+          }
+        }
+      }
+      if (connection === 'open') {
+        // Small delay so creds.json is flushed to disk before we read it.
+        setTimeout(() => finishPairing(p), 600);
+      } else if (connection === 'close') {
+        if (p.done || p.status === 'ready') return;
+        const err = lastDisconnect?.error;
+        const statusCode = err?.output?.statusCode;
+        console.error(`[pair ${p.id}] socket closed:`, err?.message, 'status:', statusCode, 'data:', err?.data);
+        if (!settled && !requested) {
+          settled = true;
+          clearTimeout(timer);
+          reject(err || new Error('WhatsApp closed the connection before the pairing code could be created.'));
+          return;
+        }
+        if (statusCode === DisconnectReason.loggedOut || statusCode === 401 || statusCode === 403) {
           p.status = 'failed';
-          p.error = 'Connection to WhatsApp dropped. Please try again.';
+          p.error = 'WhatsApp logged this pairing out. Please start again.';
           cleanupPairing(p);
         }
-      } else if (Date.now() >= p.codeExpiresAt) {
-        p.status = 'expired';
-        cleanupPairing(p);
+        // Otherwise leave status pending until the 4-minute expiry prunes it;
+        // the frontend polls and will show expired if the code never links.
       }
-      // Otherwise leave status pending until the 4-minute expiry prunes it.
-    }
+    });
   });
 
-  // Fresh auth dir => not registered yet, so request a pairing code.
-  if (!state.creds.registered) {
-    const raw = await sock.requestPairingCode(p.phone);
-    const code = String(raw || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    if (code.length !== 8) throw new Error(`unexpected pairing code from WhatsApp: ${raw}`);
-    p.code = code;
-    p.codeExpiresAt = Date.now() + PAIR_TTL_MS;
-  } else {
-    throw new Error('auth state already registered — cannot pair from it');
-  }
+  await codePromise;
   return sock;
 }
 
@@ -290,9 +331,9 @@ app.post('/api/pair', async (req, res) => {
   try {
     await createPairSocket(p);
   } catch (e) {
-    console.error(`[pair ${id}] failed to start:`, e.message);
+    console.error(`[pair ${id}] failed to start:`, e.message, 'status:', e?.output?.statusCode, 'data:', e?.data);
     p.status = 'failed';
-    p.error = 'Could not reach WhatsApp to create a pairing code. Please try again in a moment.';
+    p.error = describeWaError(e);
     cleanupPairing(p);
     return res.status(500).json({ error: p.error });
   }
