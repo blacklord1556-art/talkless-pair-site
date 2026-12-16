@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: talkless-pair-site
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: SESSION_TTL_HOURS
+        value: 24
+      - key: PAIR_TTL_MINUTES
+        value: 4
