@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TALKLESS — Pair &amp; Get Session ID</title>
+<style>
+  :root { --bg:#071030; --card:#0d1b45; --card2:#0a1533; --gold:#ffd58c; --cyan:#38d0ff; --text:#eef2ff; --muted:#9aa8d6; --green:#2ecc71; --red:#ff6b6b; --border:#22356e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+  .wrap { max-width:560px; margin:0 auto; padding:28px 16px 48px; }
+  header { text-align:center; margin-bottom:20px; }
+  .logo { font-size:34px; font-weight:800; letter-spacing:.5px; }
+  .logo span { color:var(--gold); }
+  .sub { color:var(--muted); margin-top:6px; font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; margin-top:16px; }
+  .card h2 { margin:0 0 6px; font-size:18px; }
+  .card p { color:var(--muted); font-size:14px; line-height:1.55; margin:6px 0; }
+  label { display:block; font-size:13px; color:var(--muted); margin:14px 0 6px; }
+  .row { display:flex; gap:10px; }
+  select, input { width:100%; padding:13px 12px; border-radius:10px; border:1px solid var(--border); background:var(--card2); color:var(--text); font-size:16px; outline:none; }
+  select:focus, input:focus { border-color:var(--cyan); }
+  select { flex:0 0 132px; }
+  button { width:100%; padding:14px; margin-top:16px; border:0; border-radius:12px; background:linear-gradient(90deg, var(--gold), #ffb84d); color:#231600; font-weight:800; font-size:16px; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:wait; }
+  button.secondary { background:var(--card2); color:var(--cyan); border:1px solid var(--cyan); font-weight:700; }
+  .hidden { display:none !important; }
+  .code-box { text-align:center; padding:18px 10px; background:var(--card2); border:1px dashed var(--gold); border-radius:12px; margin-top:12px; }
+  .pair-code { font-size:38px; font-weight:800; letter-spacing:8px; color:var(--gold); word-break:break-all; }
+  .countdown { font-size:22px; font-weight:700; color:var(--cyan); font-variant-numeric:tabular-nums; }
+  .muted { color:var(--muted); font-size:13px; }
+  ol { margin:10px 0 0; padding-left:20px; color:var(--text); font-size:14px; line-height:1.9; }
+  ol b { color:var(--gold); }
+  .session-id { font-size:15px; font-weight:700; word-break:break-all; background:var(--card2); border:1px solid var(--border); border-radius:10px; padding:12px; color:var(--green); }
+  .warn { background:#3a1414; border:1px solid #7a2b2b; color:#ffb3b3; border-radius:12px; padding:12px 14px; font-size:13.5px; line-height:1.55; margin-top:14px; }
+  .warn b { color:#fff; }
+  .note { background:#0a2a3a; border:1px solid #155e75; color:#bfeaff; border-radius:12px; padding:12px 14px; font-size:13.5px; line-height:1.6; margin-top:14px; }
+  .note code, .card code { background:#071030; padding:2px 6px; border-radius:6px; color:var(--cyan); font-size:13px; word-break:break-all; }
+  .ok { color:var(--green); font-weight:700; }
+  .err { color:var(--red); font-weight:700; }
+  footer { text-align:center; color:var(--muted); font-size:12px; margin-top:24px; line-height:1.6; }
+  footer a { color:var(--cyan); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">TALKLESS<span> XMD</span></div>
+    <div class="sub">Pair your WhatsApp &amp; get your session ID</div>
+  </header>
+
+  <!-- STEP 1: phone -->
+  <div class="card" id="step-phone">
+    <h2>1. Enter your WhatsApp number</h2>
+    <p>We will show you an 8-character pairing code. Enter it in WhatsApp — no QR code needed.</p>
+    <label for="country">Country</label>
+    <div class="row">
+      <select id="country">
+        <option value="254" selected>🇰🇪 Kenya +254</option>
+        <option value="256">🇺🇬 Uganda +256</option>
+        <option value="255">🇹🇿 Tanzania +255</option>
+        <option value="234">🇳🇬 Nigeria +234</option>
+        <option value="233">🇬🇭 Ghana +233</option>
+        <option value="27">🇿🇦 South Africa +27</option>
+        <option value="91">🇮🇳 India +91</option>
+        <option value="1">🇺🇸 USA +1</option>
+        <option value="44">🇬🇧 UK +44</option>
+        <option value="971">🇦🇪 UAE +971</option>
+        <option value="966">🇸🇦 Saudi +966</option>
+      </select>
+      <input id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="712 345 678" autofocus>
+    </div>
+    <p class="muted" id="preview"></p>
+    <p class="err hidden" id="phone-error"></p>
+    <button id="generate">Generate pairing code</button>
+  </div>
+
+  <!-- STEP 2: pairing code -->
+  <div class="card hidden" id="step-code">
+    <h2>2. Enter this code in WhatsApp</h2>
+    <div class="code-box">
+      <div class="pair-code" id="pair-code">--------</div>
+      <div style="margin-top:8px"><button class="secondary" id="copy-code" style="margin-top:0; width:auto; padding:9px 18px;">Copy code</button></div>
+      <p class="muted" style="margin-top:12px">Code expires in <span class="countdown" id="code-countdown">04:00</span></p>
+    </div>
+    <ol>
+      <li>Open <b>WhatsApp</b> on your phone</li>
+      <li>Tap <b>⋮ Menu</b> → <b>Linked Devices</b></li>
+      <li>Tap <b>Link a device</b></li>
+      <li>Tap <b>Link with phone number instead</b></li>
+      <li>Enter the 8-character code above</li>
+    </ol>
+    <p class="muted">Waiting for you to link… this page updates automatically.</p>
+    <p class="err hidden" id="pair-error"></p>
+    <button class="secondary" id="start-over">Start over</button>
+  </div>
+
+  <!-- STEP 3: session ID -->
+  <div class="card hidden" id="step-done">
+    <h2><span class="ok">✓ Paired!</span> Your session ID</h2>
+    <p>Copy this and paste it as <code>SESSION_ID</code> when you deploy the bot.</p>
+    <div class="session-id" id="session-id"></div>
+    <button id="copy-session">Copy session ID</button>
+    <p style="margin-top:14px">Valid for: <span class="countdown" id="session-countdown">24:00:00</span> <span class="muted">(then deploy again with a new code)</span></p>
+    <div class="warn"><b>⚠ Keep it private.</b> Anyone with this session ID can run a bot as your WhatsApp for 24 hours. Never share it in a group, screenshot, or public chat.</div>
+    <button class="secondary" id="pair-another">Pair another number</button>
+  </div>
+
+  <!-- The catch -->
+  <div class="card">
+    <h2>⚠ Important — read this before deploying</h2>
+    <p>A code from <b>this</b> server only works if the bot is told to use <b>this</b> server. By default Prem-xmd looks on Talkless's own server, where your code here is unknown.</p>
+    <p>So in your bot's environment (in Varnox Host, the bot deploy env / <code>.env</code>), set:</p>
+    <p><code>JUNE_SESSION_SERVER_URL=https://YOUR-PAIR-SITE-URL</code></p>
+    <p class="muted">Replace YOUR-PAIR-SITE-URL with this site's public URL, no trailing slash. Then deploy with the <code>TALKLESS~…</code> code above as <code>SESSION_ID</code>.</p>
+  </div>
+
+  <footer>
+    TALKLESS XMD session pairing — bot: <a href="https://github.com/talkless-tech/Prem-xmd">talkless-tech/Prem-xmd</a><br>
+    Your session is stored only on this server for 24 hours, then deleted.
+  </footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const countryEl = $('country'), phoneEl = $('phone'), previewEl = $('preview');
+let pairingId = null, pollTimer = null, countdownTimer = null, codeExpiresAt = 0, sessionExpiresAt = 0;
+
+function fullPhone() {
+  let local = phoneEl.value.replace(/[\s\-()]/g, '').replace(/^\+/, '');
+  if (local.startsWith('0')) local = local.slice(1);
+  return countryEl.value + local;
+}
+function updatePreview() {
+  const p = fullPhone();
+  previewEl.textContent = p.length >= 10 ? 'Full number: +' + p : '';
+}
+countryEl.addEventListener('change', updatePreview);
+phoneEl.addEventListener('input', updatePreview);
+updatePreview();
+
+function fmt(ms) {
+  if (ms <= 0) return '00:00';
+  const s = Math.floor(ms / 1000);
+  const h = String(Math.floor(s / 3600)).padStart(2, '0');
+  const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const sec = String(s % 60).padStart(2, '0');
+  return h === '00' ? m + ':' + sec : h + ':' + m + ':' + sec;
+}
+function show(id, on) { $(id).classList.toggle('hidden', !on); }
+function stopTimers() { clearInterval(pollTimer); clearInterval(countdownTimer); pollTimer = countdownTimer = null; }
+
+$('generate').addEventListener('click', async () => {
+  const phone = fullPhone();
+  const err = $('phone-error');
+  err.classList.add('hidden');
+  if (!/^\d{10,15}$/.test(phone)) {
+    err.textContent = 'Enter a valid number — e.g. 712345678 for Kenya (+254).';
+    err.classList.remove('hidden');
+    return;
+  }
+  const btn = $('generate');
+  btn.disabled = true; btn.textContent = 'Creating code…';
+  try {
+    const res = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Could not create a pairing code.');
+    pairingId = data.id;
+    codeExpiresAt = new Date(data.expiresAt).getTime();
+    show('step-phone', false); show('step-done', false); show('step-code', true);
+    $('pair-code').textContent = '--------';
+    $('pair-error').classList.add('hidden');
+    pollTimer = setInterval(pollStatus, 2000);
+    countdownTimer = setInterval(() => {
+      $('code-countdown').textContent = fmt(codeExpiresAt - Date.now());
+      if (Date.now() >= codeExpiresAt) { stopTimers(); $('pair-error').textContent = 'Code expired. Please start over and generate a new one.'; $('pair-error').classList.remove('hidden'); }
+    }, 500);
+    pollStatus();
+  } catch (e) {
+    err.textContent = e.message;
+    err.classList.remove('hidden');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Generate pairing code';
+  }
+});
+
+async function pollStatus() {
+  if (!pairingId) return;
+  try {
+    const res = await fetch('/api/pair/' + encodeURIComponent(pairingId) + '/status');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Pairing not found.');
+    if (data.code) $('pair-code').textContent = data.code;
+    if (data.status === 'ready' && data.sessionId) {
+      stopTimers();
+      sessionExpiresAt = new Date(data.sessionExpiresAt).getTime();
+      $('session-id').textContent = data.sessionId;
+      show('step-code', false); show('step-done', true);
+      countdownTimer = setInterval(() => { $('session-countdown').textContent = fmt(sessionExpiresAt - Date.now()); }, 500);
+    } else if (data.status === 'failed' || data.status === 'expired') {
+      stopTimers();
+      const e = $('pair-error');
+      e.textContent = data.error || (data.status === 'expired' ? 'Code expired. Please start over.' : 'Pairing failed. Please start over.');
+      e.classList.remove('hidden');
+    }
+  } catch (e) {
+    // Keep polling through transient network blips; expiry timer will end it.
+  }
+}
+
+function copyText(text, btn, label) {
+  const done = () => { btn.textContent = 'Copied ✓'; setTimeout(() => btn.textContent = label, 2000); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement('textarea');
+  ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch (_) {}
+  document.body.removeChild(ta);
+}
+$('copy-code').addEventListener('click', (e) => copyText($('pair-code').textContent.trim(), e.target, 'Copy code'));
+$('copy-session').addEventListener('click', (e) => copyText($('session-id').textContent.trim(), e.target, 'Copy session ID'));
+
+function reset() {
+  stopTimers(); pairingId = null;
+  show('step-code', false); show('step-done', false); show('step-phone', true);
+}
+$('start-over').addEventListener('click', reset);
+$('pair-another').addEventListener('click', reset);
+</script>
+</body>
+</html>
